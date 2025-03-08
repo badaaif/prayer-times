@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مواقيت الصلاة</string>
+    <string name="select_city">اختر المدينة</string>
+    <string name="select_date">اختر التاريخ</string>
+    <string name="fajr">الفجر</string>
+    <string name="sunrise">الشروق</string>
+    <string name="dhuhr">الظهر</string>
+    <string name="asr">العصر</string>
+    <string name="maghrib">المغرب</string>
+    <string name="isha">العشاء</string>
+    <string name="favorite_cities">المدن المفضلة</string>
+    <string name="no_prayer_times">لا توجد مواقيت صلاة للتاريخ المحدد</string>
+    <string name="previous_date">اليوم السابق</string>
+    <string name="next_date">اليوم التالي</string>
+    <string name="choose_theme">اختر المظهر</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_system">النظام الافتراضي</string>
+    <string name="long_press_to_favorite">اضغط مطولاً للإضافة/الإزالة من المفضلة</string>
+    <string name="change_language">تغيير اللغة</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+    <string name="choose_language">اختر اللغة</string>
+</resources> 
