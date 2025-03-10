@@ -21,6 +21,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import android.content.Context
+import android.util.Log
 import android.view.View
 import android.widget.ImageButton
 import androidx.core.view.ViewCompat
@@ -267,7 +268,7 @@ class MainActivity : AppCompatActivity() {
     private fun updatePrayerTimes() {
         val city = selectedCity ?: return
         val prayerTimes = databaseHelper.getPrayerTimes(city.id, selectedDate)
-
+        Log.d("Asr",prayerTimes?.asr.toString())
         updatePrayerTimeView(R.id.fajrLayout, R.string.fajr, prayerTimes?.fajr)
         updatePrayerTimeView(R.id.sunriseLayout, R.string.sunrise, prayerTimes?.sunrise)
         updatePrayerTimeView(R.id.dhuhrLayout, R.string.dhuhr, prayerTimes?.dhuhr)

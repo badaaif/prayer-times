@@ -21,8 +21,8 @@ class DatabaseHelper private constructor(private val context: Context) :
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     companion object {
-        private const val DATABASE_NAME = "prayer_times.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_NAME = "prayer_times_1.db"
+        private const val DATABASE_VERSION = 3
         private const val TAG = "DatabaseHelper"
         private const val PREFS_NAME = "PrayerTimesFavorites"
         private const val FAVORITE_PREFIX = "favorite_city_"
@@ -92,7 +92,21 @@ class DatabaseHelper private constructor(private val context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         Log.d(TAG, "onUpgrade called: $oldVersion -> $newVersion")
-        // Handle database upgrades here if needed
+        try {
+            // Close the database
+            db.close()
+            
+            // Delete the existing database
+            context.getDatabasePath(DATABASE_NAME).delete()
+            
+            // Copy the new database from assets
+            copyDatabaseFromAssets()
+            
+            Log.d(TAG, "Database upgrade completed successfully")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error upgrading database", e)
+            throw RuntimeException("Failed to upgrade database", e)
+        }
     }
 
     override fun getWritableDatabase(): SQLiteDatabase {
@@ -156,8 +170,10 @@ class DatabaseHelper private constructor(private val context: Context) :
     fun getPrayerTimes(cityId: Int, date: LocalDate): PrayerTime? {
         val dateStr = date.format(DateTimeFormatter.ISO_DATE)
         val query = """
-            SELECT * FROM prayer_times 
-            WHERE city_id = ? AND date = ?
+            SELECT pt.*, c.id as city_id 
+            FROM prayer_times pt
+            JOIN cities c ON pt.city_id = c.mara_id
+            WHERE c.id = ? AND pt.date = ?
         """.trimIndent()
         
         readableDatabase.rawQuery(query, arrayOf(cityId.toString(), dateStr)).use { cursor ->
