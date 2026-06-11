@@ -24,6 +24,7 @@ import android.content.Context
 import android.util.Log
 import android.view.View
 import android.widget.ImageButton
+import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -47,30 +48,21 @@ class MainActivity : AppCompatActivity() {
         
         // Load and apply saved preferences before setting content view
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        
+
         // Apply saved theme
         val savedThemeMode = prefs.getInt(NIGHT_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         AppCompatDelegate.setDefaultNightMode(savedThemeMode)
-        
-        // Apply saved language
-        val savedLanguage = prefs.getString(SELECTED_LANGUAGE, null)
-        if (savedLanguage != null) {
-            val locale = java.util.Locale(savedLanguage)
-            java.util.Locale.setDefault(locale)
-            
-            val config = resources.configuration
-            config.setLocale(locale)
-            config.setLayoutDirection(locale)
-            
-            createConfigurationContext(config)
-            resources.updateConfiguration(config, resources.displayMetrics)
+
+        // One-time migration of the old language pref to AppCompat per-app locales
+        prefs.getString(SELECTED_LANGUAGE, null)?.let { savedLanguage ->
+            prefs.edit().remove(SELECTED_LANGUAGE).apply()
+            if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(savedLanguage))
+            }
         }
 
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
-
-        // Now we can safely initialize UI elements
-        updateNavigationButtonsForLocale(resources.configuration.locales[0].language == "ar")
 
         databaseHelper = DatabaseHelper.getInstance(this)
         cities = databaseHelper.getCities()
@@ -292,61 +284,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<ImageButton>(R.id.languageButton).setOnClickListener {
-            showLanguageDialog()
+            val isArabic = resources.configuration.locales[0].language == "ar"
+            updateLocale(if (isArabic) "en" else "ar")
         }
-    }
-
-    private fun showLanguageDialog() {
-        val languages = arrayOf(
-            getString(R.string.language_english),
-            getString(R.string.language_arabic)
-        )
-        
-        val currentLocale = resources.configuration.locales[0]
-        val currentSelection = if (currentLocale.language == "ar") 1 else 0
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.choose_language))
-            .setSingleChoiceItems(languages, currentSelection) { dialog, which ->
-                val locale = if (which == 1) "ar" else "en"
-                updateLocale(locale)
-                dialog.dismiss()
-                recreate()
-            }
-            .show()
     }
 
     private fun updateLocale(languageCode: String) {
-        val locale = java.util.Locale(languageCode)
-        java.util.Locale.setDefault(locale)
-        
-        val config = resources.configuration
-        config.setLocale(locale)
-        config.setLayoutDirection(locale)
-        
-        createConfigurationContext(config)
-        resources.updateConfiguration(config, resources.displayMetrics)
-
-        // Save the selected language
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(SELECTED_LANGUAGE, languageCode)
-            .apply()
-
-        // Recreate the activity to apply changes
-        recreate()
-    }
-
-    private fun updateNavigationButtonsForLocale(isArabic: Boolean) {
-        val prevButton = findViewById<ImageButton>(R.id.prevDateButton)
-        val nextButton = findViewById<ImageButton>(R.id.nextDateButton)
-
-        if (isArabic) {
-            prevButton.setImageResource(R.drawable.ic_chevron_right)
-            nextButton.setImageResource(R.drawable.ic_chevron_left)
-        } else {
-            prevButton.setImageResource(R.drawable.ic_chevron_left)
-            nextButton.setImageResource(R.drawable.ic_chevron_right)
-        }
+        // Persisted automatically via autoStoreLocales; recreates the activity as needed
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(languageCode))
     }
 } 
