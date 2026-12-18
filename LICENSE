@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Prayer time data in app/src/main/assets/prayer_times_1.db is sourced from
-Oman's Ministry of Endowments and Religious Affairs (mara.gov.om). It is not
-covered by this license and remains subject to its source's terms.
