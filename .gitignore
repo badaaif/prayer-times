@@ -14,3 +14,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Signing material: never commit
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+__pycache__/
