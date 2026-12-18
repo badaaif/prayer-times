@@ -132,10 +132,6 @@ Debug APK output:
   - `app/src/main/res/values-ar/strings.xml`
 - RTL is enabled via `android:supportsRtl="true"` in the manifest.
 
-## Notes
-
-- The current `instruction.md` describes target requirements and design expectations for the app.
-
 ## License
 
 No license file is currently defined in this repository.
