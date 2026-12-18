@@ -25,6 +25,12 @@ class PrayerTimesWidget : AppWidgetProvider() {
         private const val CURRENT_CITY_ID = "current_city_id"
 
         /** Re-renders every placed widget, e.g. after the favorites change. */
+        /** Favorites in the same order as the app's chips: by name in the current language. */
+        private fun sortedFavorites(context: Context, databaseHelper: DatabaseHelper): List<City> {
+            val locale = context.resources.configuration.locales[0]
+            return databaseHelper.getFavoriteCities().sortedBy { it.displayName(locale) }
+        }
+
         fun updateAll(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, PrayerTimesWidget::class.java))
@@ -104,7 +110,7 @@ class PrayerTimesWidget : AppWidgetProvider() {
         try {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val databaseHelper = DatabaseHelper.getInstance(context)
-            val favoriteCities = databaseHelper.getFavoriteCities()
+            val favoriteCities = sortedFavorites(context, databaseHelper)
             
             if (favoriteCities.isEmpty()) return
             
@@ -166,7 +172,7 @@ class PrayerTimesWidget : AppWidgetProvider() {
         try {
             val views = RemoteViews(context.packageName, R.layout.prayer_times_widget)
             val databaseHelper = DatabaseHelper.getInstance(context)
-            val favoriteCities = databaseHelper.getFavoriteCities()
+            val favoriteCities = sortedFavorites(context, databaseHelper)
             
             if (favoriteCities.isEmpty()) {
                 views.setTextViewText(R.id.widget_city_name, context.getString(R.string.no_favorite_cities))

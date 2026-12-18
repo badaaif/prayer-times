@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateFavoriteChips() {
         favoritesChipGroup.removeAllViews()
-        databaseHelper.getFavoriteCities().forEach { city ->
+        databaseHelper.getFavoriteCities().sortedBy { it.label() }.forEach { city ->
             val chip = Chip(this).apply {
                 text = city.label()
                 isCheckable = true
