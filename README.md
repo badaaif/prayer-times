@@ -1,138 +1,117 @@
-# PrayerTimes Android App
+<h1 align="center">Prayer Times · مواقيت الصلاة</h1>
 
-PrayerTimes is a Kotlin Android app that displays official prayer times for 86 cities in Oman,
-from a pre-populated SQLite database.
+<p align="center">
+  Official prayer times for 86 cities in Oman, offline, in Arabic and English.<br>
+  مواقيت الصلاة الرسمية لـ 86 مدينة في سلطنة عُمان، بدون إنترنت.
+</p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/badaaif/prayer-times/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/badaaif/prayer-times?label=release"></a>
+  <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-1.9-7F52FF?logo=kotlin&logoColor=white">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/badaaif/prayer-times"></a>
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/badaaif/prayer-times">
+</p>
 
-- Platform: Android (Kotlin, View system, Material Components)
-- Package: `com.faisal.prayertimes`
-- Min SDK: 29
-- Target/Compile SDK: 35
-- Data source: bundled SQLite database (`app/src/main/assets/prayer_times_1.db`)
+<p align="center">
+  <img src="docs/screenshots/01-main-light-en.webp" width="200" alt="Main screen, light theme, English">
+  <img src="docs/screenshots/02-main-dark-ar.webp" width="200" alt="Main screen, dark theme, Arabic">
+  <img src="docs/screenshots/03-date-picker.webp" width="200" alt="Date picker">
+  <img src="docs/screenshots/04-widget.webp" width="200" alt="Home screen widget">
+</p>
 
-The app lets users:
-- Browse prayer times for a selected city and date (Muscat by default)
-- Move between days with previous/next controls
-- Mark cities as favorites (star button next to the city field, or long-press)
-- Quickly switch between favorite cities
-- Use Arabic/English UI language
-- Use Light/Dark/System theme
-- Add a home screen widget for favorite cities
+## Features
 
-## Current Features
+- **86 cities across Oman**, 2025 to 2031, from the Ministry of Endowments and Religious Affairs
+- **Works offline**: all times ship inside the app
+- **Favorites**: star a city, switch between favorites with one tap
+- **Home screen widget**: today's times, flip through your favorite cities
+- **Any date**: previous/next day or pick from a calendar
+- **Arabic and English**, full right-to-left layout, city names in both languages
+- **Light, dark or system theme**, and times follow the phone's 12/24-hour setting
 
-### Main Screen
-- City selection using an exposed dropdown, names shown in the app language
-- Star button to add/remove the selected city from favorites
-- Date selection using `MaterialDatePicker`
-- Daily prayer times:
-  - Fajr
-  - Sunrise
-  - Dhuhr
-  - Asr
-  - Maghrib
-  - Isha
-- Times follow the device 12/24-hour setting
-- Favorite city chips (based on user selection)
+## Download
 
-### Preferences
-- Saves last selected city
-- Saves selected language (`en` / `ar`)
-- Saves theme mode
-- Stores favorite cities in `SharedPreferences`; they survive app updates
-- The database is excluded from cloud backup and device transfer (it is restored from assets)
+Get the APK from the [latest release](https://github.com/badaaif/prayer-times/releases/latest)
+and open it on your phone (allow installs from your browser or file manager when asked).
+Requires Android 10 or newer.
 
-### Home Screen Widget
-- Displays today’s prayer times
-- Shows the current favorite city
-- Supports previous/next city navigation across favorite cities
-- Refreshes when favorites change in the app
+## Data
 
-## Project Structure
+Times come from the monthly prayer calendar published by Oman's Ministry of Endowments and
+Religious Affairs ([mara.gov.om](https://www.mara.gov.om)) and are bundled as a 7.5 MB SQLite
+database in `app/src/main/assets/prayer_times_1.db`.
 
-```text
-app/src/main/java/com/faisal/prayertimes/
-  MainActivity.kt
-  PrayerTimesWidget.kt
-  TimeFormat.kt
-  data/
-    db/DatabaseHelper.kt
-    model/City.kt
-    model/PrayerTime.kt
+<details>
+<summary>Schema and how to add a year</summary>
 
-app/src/main/assets/
-  prayer_times_1.db
-
-scripts/
-  fetch_mara.py
-```
-
-## Database
-
-The app uses a pre-populated SQLite database bundled in assets. It is copied to the app's
-database directory on first run, and again whenever `DATABASE_VERSION` in `DatabaseHelper`
-changes: bump it every time the bundled database is replaced.
-
-Source: Oman's Ministry of Endowments and Religious Affairs (mara.gov.om), monthly prayer calendar.
-Coverage: 86 cities, 2025-01-01 to 2031-12-31.
-
-Tables:
 - `cities` (`id`, `mara_id`, `name_arabic`, `name_english`)
 - `prayer_times` (`city_id`, `date`, `fajr`, `sunrise`, `dhuhr`, `asr`, `maghrib`, `isha`)
   - `WITHOUT ROWID`, primary key `(city_id, date)`
   - `city_id` is the ministry city id and joins to `cities.mara_id`
   - `date` is `YYYY-MM-DD` text
-  - prayer times are integers: minutes since midnight, 24-hour (e.g. `15:09` = `909`)
+  - times are minutes since midnight, 24-hour (e.g. `15:09` = `909`)
 
-### Adding a year
+The database is copied to the app's storage on first run, and again whenever
+`DATABASE_VERSION` in `DatabaseHelper.kt` changes. Favorites live in `SharedPreferences`, so
+they survive updates. The database is excluded from cloud backup and device transfer.
+
+To add a year:
 
 ```bash
 python3 scripts/fetch_mara.py 2032
 ```
 
-Fetches all 86 cities for the year from mara.gov.om and writes them into the bundled database
-(existing dates are replaced). The site lists Asr, Maghrib and Isha in 12-hour format; the script
-converts them to 24-hour and checks every row is in order and in range. Then bump `DATABASE_VERSION`.
+This fetches all 86 cities from mara.gov.om, converts Asr, Maghrib and Isha from the site's
+12-hour format, checks every row is in order and in range, and writes them into the bundled
+database. Then bump `DATABASE_VERSION`.
 
-## Build and Run
+</details>
 
-### Android Studio
-1. Open this folder in Android Studio.
-2. Let Gradle sync complete.
-3. Run the `app` configuration on an emulator or device.
+## Build
 
-### Command Line
-Requires JDK 21 and the Android SDK. Point Gradle at the SDK with `local.properties`
-(not committed):
-
-```properties
-sdk.dir=/path/to/Android/Sdk
-```
+Requires JDK 21 and the Android SDK (or just open the folder in Android Studio).
 
 ```bash
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # not committed
 ./gradlew assembleDebug lintDebug
 ```
 
-Debug APK output:
-`app/build/outputs/apk/debug/app-debug.apk`
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Releasing an Update
+<details>
+<summary>Release builds and signing</summary>
+
+`./gradlew assembleRelease` signs with a keystore described in a properties file kept outside
+the repo (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). The file is found at
+`-Pprayertimes.signing=PATH`, `$PRAYERTIMES_SIGNING`, or
+`~/.config/prayertimes-signing/keystore.properties`. Without it, release builds are unsigned.
+
+Before each release:
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. If the database changed, bump `DATABASE_VERSION` in `DatabaseHelper.kt`.
-3. Sign with the same key as the installed app. Android refuses an update signed with a
-   different key ("App not installed"), and the only way round it is uninstalling, which
-   deletes favorites. Never commit keystores or their passwords.
+3. Sign with the same key as before. Android refuses an update signed with a different key
+   ("App not installed"). Never commit keystores or passwords.
 
-## Localization and RTL
+</details>
 
-- Arabic and English strings are provided in:
-  - `app/src/main/res/values/strings.xml`
-  - `app/src/main/res/values-ar/strings.xml`
-- RTL is enabled via `android:supportsRtl="true"` in the manifest.
+## Tech Stack
+
+Kotlin · Android Views · Material Components · SQLite · `AppWidgetProvider` ·
+`AppCompatDelegate` per-app language and night mode
+
+```text
+app/src/main/java/com/faisal/prayertimes/
+  MainActivity.kt          main screen
+  PrayerTimesWidget.kt     home screen widget
+  TimeFormat.kt            12/24-hour formatting
+  data/db/DatabaseHelper.kt
+  data/model/City.kt, PrayerTime.kt
+scripts/fetch_mara.py      yearly data import
+```
 
 ## License
 
-Code is released under the [MIT License](LICENSE). The bundled prayer time data comes from
+Code is released under the [MIT License](LICENSE). The prayer time data comes from
 mara.gov.om and is not covered by it.
