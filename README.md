@@ -61,11 +61,20 @@ app/src/main/assets/
 
 ## Database
 
-The app uses a pre-populated SQLite database copied from assets on first run.
+The app uses a pre-populated SQLite database bundled in assets. It is copied to the app's
+database directory on first run, and again whenever `DATABASE_VERSION` in `DatabaseHelper`
+changes: bump it every time the bundled database is replaced.
 
-Expected tables:
+Source: Ministry of Endowments and Religious Affairs (mara.gov.om), monthly prayer calendar.
+Coverage: 86 cities, 2025-01-01 to 2031-12-31.
+
+Tables:
 - `cities` (`id`, `mara_id`, `name_arabic`, `name_english`)
-- `prayer_times` (`id`, `city_id`, `date`, `fajr`, `sunrise`, `dhuhr`, `asr`, `maghrib`, `isha`)
+- `prayer_times` (`city_id`, `date`, `fajr`, `sunrise`, `dhuhr`, `asr`, `maghrib`, `isha`)
+  - `WITHOUT ROWID`, primary key `(city_id, date)`
+  - `city_id` is the ministry city id and joins to `cities.mara_id`
+  - `date` is `YYYY-MM-DD` text
+  - prayer times are integers: minutes since midnight, 24-hour (e.g. `15:09` = `909`)
 
 ## Build and Run
 
@@ -91,14 +100,7 @@ Debug APK output:
 
 ## Notes
 
-- `prayer_times.db` in the project root is currently empty; the app reads from `app/src/main/assets/prayer_times_1.db`.
 - The current `instruction.md` describes target requirements and design expectations for the app.
-
-## Known Issue
-
-- In `DatabaseHelper.getPrayerTimes()`, the query currently joins `prayer_times.city_id` with `cities.mara_id`.  
-  Based on the database schema, `prayer_times.city_id` references `cities.id`.  
-  This can return incorrect prayer times for some city selections.
 
 ## License
 

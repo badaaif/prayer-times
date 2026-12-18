@@ -22,10 +22,12 @@ class DatabaseHelper private constructor(private val context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "prayer_times_1.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 5
         private const val TAG = "DatabaseHelper"
         private const val PREFS_NAME = "PrayerTimesFavorites"
         private const val FAVORITE_PREFIX = "favorite_city_"
+        private const val DB_PREFS_NAME = "PrayerTimesDb"
+        private const val ASSET_VERSION_KEY = "asset_version"
         
         @Volatile
         private var instance: DatabaseHelper? = null
@@ -39,45 +41,41 @@ class DatabaseHelper private constructor(private val context: Context) :
 
     init {
         try {
-            if (!isDatabaseExists()) {
-                copyDatabaseFromAssets()
-            }
+            ensureDatabase()
         } catch (e: Exception) {
             Log.e(TAG, "Error in init", e)
             throw RuntimeException("Failed to initialize database", e)
         }
     }
 
-    private fun isDatabaseExists(): Boolean {
+    /**
+     * Copies the bundled database from assets when it is missing or when the bundled
+     * version changed. Runs before any connection is opened, so the file is never
+     * replaced underneath an open SQLiteDatabase.
+     */
+    private fun ensureDatabase() {
         val dbFile = context.getDatabasePath(DATABASE_NAME)
-        return dbFile.exists()
+        val dbPrefs = context.getSharedPreferences(DB_PREFS_NAME, Context.MODE_PRIVATE)
+        if (dbFile.exists() && dbPrefs.getInt(ASSET_VERSION_KEY, 0) == DATABASE_VERSION) return
+
+        copyDatabaseFromAssets(dbFile)
+        dbPrefs.edit().putInt(ASSET_VERSION_KEY, DATABASE_VERSION).commit()
     }
 
-    private fun copyDatabaseFromAssets() {
+    private fun copyDatabaseFromAssets(dbFile: File) {
         try {
-            val dbFile = context.getDatabasePath(DATABASE_NAME)
-            
-            if (dbFile.exists()) {
-                dbFile.delete()
-            }
-
             dbFile.parentFile?.mkdirs()
-
+            val tmpFile = File(dbFile.path + ".tmp")
             context.assets.open(DATABASE_NAME).use { input ->
-                FileOutputStream(dbFile).use { output ->
-                    input.copyTo(output)
-                }
+                FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
             }
-
-            // Verify the database is valid
-            SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                val cursor = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null)
-                cursor.use {
-                    while (cursor.moveToNext()) {
-                        Log.d(TAG, "Table found: ${cursor.getString(0)}")
-                    }
-                }
+            for (suffix in listOf("", "-journal", "-wal", "-shm")) {
+                File(dbFile.path + suffix).delete()
             }
+            if (!tmpFile.renameTo(dbFile)) {
+                throw IOException("Could not move ${tmpFile.name} to ${dbFile.name}")
+            }
+            Log.d(TAG, "Database copied from assets (version $DATABASE_VERSION)")
         } catch (e: IOException) {
             Log.e(TAG, "Error copying database from assets", e)
             throw RuntimeException("Error copying database from assets", e)
@@ -85,52 +83,15 @@ class DatabaseHelper private constructor(private val context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        // Since we're using a pre-populated database from assets,
-        // we don't need to create tables here
-        Log.d(TAG, "onCreate called - using pre-populated database")
+        // Pre-populated database from assets; nothing to create.
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        Log.d(TAG, "onUpgrade called: $oldVersion -> $newVersion")
-        try {
-            // Close the database
-            db.close()
-            
-            // Delete the existing database
-            context.getDatabasePath(DATABASE_NAME).delete()
-            
-            // Copy the new database from assets
-            copyDatabaseFromAssets()
-            
-            Log.d(TAG, "Database upgrade completed successfully")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error upgrading database", e)
-            throw RuntimeException("Failed to upgrade database", e)
-        }
+        // Handled by ensureDatabase() before the database is opened.
     }
 
-    override fun getWritableDatabase(): SQLiteDatabase {
-        try {
-            if (!isDatabaseExists()) {
-                copyDatabaseFromAssets()
-            }
-            return super.getWritableDatabase()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting writable database", e)
-            throw e
-        }
-    }
-
-    override fun getReadableDatabase(): SQLiteDatabase {
-        try {
-            if (!isDatabaseExists()) {
-                copyDatabaseFromAssets()
-            }
-            return super.getReadableDatabase()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting readable database", e)
-            throw e
-        }
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Data is read-only and replaced wholesale; never fail on a version mismatch.
     }
 
     fun getCities(favoritesOnly: Boolean = false): List<City> {
@@ -170,7 +131,7 @@ class DatabaseHelper private constructor(private val context: Context) :
     fun getPrayerTimes(cityId: Int, date: LocalDate): PrayerTime? {
         val dateStr = date.format(DateTimeFormatter.ISO_DATE)
         val query = """
-            SELECT pt.*, c.id as city_id 
+            SELECT c.id AS city_id, pt.date, pt.fajr, pt.sunrise, pt.dhuhr, pt.asr, pt.maghrib, pt.isha
             FROM prayer_times pt
             JOIN cities c ON pt.city_id = c.mara_id
             WHERE c.id = ? AND pt.date = ?
@@ -195,16 +156,17 @@ class DatabaseHelper private constructor(private val context: Context) :
     }
 
     private fun Cursor.toPrayerTime(): PrayerTime {
+        // Times are stored as minutes since midnight (24h)
+        fun time(column: String) = LocalTime.ofSecondOfDay(getInt(getColumnIndexOrThrow(column)) * 60L)
         return PrayerTime(
-            id = getInt(getColumnIndexOrThrow("id")),
             cityId = getInt(getColumnIndexOrThrow("city_id")),
             date = LocalDate.parse(getString(getColumnIndexOrThrow("date"))),
-            fajr = LocalTime.parse(getString(getColumnIndexOrThrow("fajr"))),
-            sunrise = LocalTime.parse(getString(getColumnIndexOrThrow("sunrise"))),
-            dhuhr = LocalTime.parse(getString(getColumnIndexOrThrow("dhuhr"))),
-            asr = LocalTime.parse(getString(getColumnIndexOrThrow("asr"))),
-            maghrib = LocalTime.parse(getString(getColumnIndexOrThrow("maghrib"))),
-            isha = LocalTime.parse(getString(getColumnIndexOrThrow("isha")))
+            fajr = time("fajr"),
+            sunrise = time("sunrise"),
+            dhuhr = time("dhuhr"),
+            asr = time("asr"),
+            maghrib = time("maghrib"),
+            isha = time("isha")
         )
     }
 } 

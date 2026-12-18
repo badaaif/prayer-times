@@ -17,11 +17,10 @@ import com.faisal.prayertimes.data.model.City
 import com.faisal.prayertimes.data.model.PrayerTime
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import android.content.Context
-import android.util.Log
 import android.view.View
 import android.widget.ImageButton
 import androidx.core.os.LocaleListCompat
@@ -41,7 +40,12 @@ class MainActivity : AppCompatActivity() {
         private const val LAST_CITY_ID = "lastCityId"
         private const val NIGHT_MODE = "night_mode"
         private const val SELECTED_LANGUAGE = "selected_language"
+        private const val STATE_SELECTED_DATE = "selected_date"
+        private const val DEFAULT_CITY_MARA_ID = 0 // Muscat
     }
+
+    private val locale get() = resources.configuration.locales[0]
+    private fun City.label() = displayName(locale)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,8 +68,10 @@ class MainActivity : AppCompatActivity() {
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
 
+        savedInstanceState?.getString(STATE_SELECTED_DATE)?.let { selectedDate = LocalDate.parse(it) }
+
         databaseHelper = DatabaseHelper.getInstance(this)
-        cities = databaseHelper.getCities()
+        cities = databaseHelper.getCities().sortedBy { it.label() }
         favoritesChipGroup = findViewById(R.id.favoritesChipGroup)
         cityAutoComplete = findViewById(R.id.cityAutoComplete)
 
@@ -77,14 +83,10 @@ class MainActivity : AppCompatActivity() {
             false
         }
 
-        // Load last selected city
+        // Load last selected city, defaulting to Muscat on first launch
         val lastCityId = prefs.getInt(LAST_CITY_ID, -1)
-        if (lastCityId != -1) {
-            selectedCity = cities.find { it.id == lastCityId }
-            selectedCity?.let { city ->
-                cityAutoComplete.setText(city.nameArabic, false)
-            }
-        }
+        selectedCity = cities.find { it.id == lastCityId }
+            ?: cities.find { it.maraId == DEFAULT_CITY_MARA_ID }
 
         setupCitySelector()
         setupDatePicker()
@@ -93,11 +95,7 @@ class MainActivity : AppCompatActivity() {
         setupThemeAndLanguage()
         updateDateDisplay()
         
-        // Update prayer times if we have a saved city
-        if (selectedCity != null) {
-            updatePrayerTimes()
-            updateFavoriteChips()
-        }
+        updatePrayerTimes()
 
         // Apply animations
         ViewCompat.setTransitionName(findViewById(R.id.dateTextView), "date_text")
@@ -107,43 +105,67 @@ class MainActivity : AppCompatActivity() {
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_dropdown_item_1line,
-            cities.map { it.nameArabic }
+            cities.map { it.label() }
         )
         cityAutoComplete.setAdapter(adapter)
         cityAutoComplete.threshold = 1
 
         selectedCity?.let { city ->
-            cityAutoComplete.setText(city.nameArabic, false)
+            cityAutoComplete.setText(city.label(), false)
         }
 
         cityAutoComplete.setOnItemClickListener { _, _, position, _ ->
             val selectedCityName = adapter.getItem(position) as String
-            selectedCity = cities.find { it.nameArabic == selectedCityName }
-            selectedCity?.let { city ->
-                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putInt(LAST_CITY_ID, city.id)
-                    .apply()
-                updatePrayerTimes()
-                updateFavoriteChips()
-            }
+            cities.find { it.label() == selectedCityName }?.let { selectCity(it) }
         }
+    }
+
+    private fun selectCity(city: City) {
+        selectedCity = city
+        cityAutoComplete.setText(city.label(), false)
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(LAST_CITY_ID, city.id)
+            .apply()
+        updatePrayerTimes()
+        updateFavoriteChips()
+    }
+
+    private fun toggleSelectedCityFavorite() {
+        val city = selectedCity ?: return
+        databaseHelper.toggleFavorite(city.id)
+        updateFavoriteChips()
+        PrayerTimesWidget.updateAll(this)
+    }
+
+    private fun updateFavoriteButton() {
+        val button = findViewById<ImageButton>(R.id.favoriteButton)
+        val city = selectedCity
+        button.visibility = if (city == null) View.GONE else View.VISIBLE
+        val isFavorite = city != null && databaseHelper.isCityFavorite(city.id)
+        button.setImageResource(if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border)
+        button.contentDescription = getString(
+            if (isFavorite) R.string.remove_from_favorites else R.string.add_to_favorites
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SELECTED_DATE, selectedDate.toString())
     }
 
     private fun setupFavorites() {
         updateFavoriteChips()
-        
-        // Long press on city to toggle favorite
+
+        findViewById<ImageButton>(R.id.favoriteButton).setOnClickListener {
+            toggleSelectedCityFavorite()
+        }
+
+        // Long press on the city field still toggles the favorite
         cityAutoComplete.setOnLongClickListener {
-            selectedCity?.let { city ->
-                val selectedCityName = cityAutoComplete.text.toString()
-                val cityToToggle = cities.find { it.nameArabic == selectedCityName }
-                cityToToggle?.let {
-                    databaseHelper.toggleFavorite(it.id)
-                    updateFavoriteChips()
-                }
-                true
-            } ?: false
+            if (selectedCity == null) return@setOnLongClickListener false
+            toggleSelectedCityFavorite()
+            true
         }
     }
 
@@ -151,22 +173,15 @@ class MainActivity : AppCompatActivity() {
         favoritesChipGroup.removeAllViews()
         databaseHelper.getFavoriteCities().forEach { city ->
             val chip = Chip(this).apply {
-                text = city.nameArabic
+                text = city.label()
                 isCheckable = true
                 isChecked = city.id == selectedCity?.id
-                setOnClickListener {
-                    selectedCity = city
-                    cityAutoComplete.setText(city.nameArabic, false)
-                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .edit()
-                        .putInt(LAST_CITY_ID, city.id)
-                        .apply()
-                    updatePrayerTimes()
-                }
+                setOnClickListener { selectCity(city) }
             }
             favoritesChipGroup.addView(chip)
         }
         favoritesChipGroup.visibility = if (favoritesChipGroup.childCount > 0) View.VISIBLE else View.GONE
+        updateFavoriteButton()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -222,12 +237,13 @@ class MainActivity : AppCompatActivity() {
         datePickerButton.setOnClickListener {
             val datePicker = MaterialDatePicker.Builder.datePicker()
                 .setTitleText(getString(R.string.select_date))
-                .setSelection(MaterialDatePicker.todayInUtcMilliseconds())
+                .setSelection(selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
                 .build()
 
             datePicker.addOnPositiveButtonClickListener { selection ->
+                // MaterialDatePicker reports the selected day as UTC midnight
                 selectedDate = Instant.ofEpochMilli(selection)
-                    .atZone(ZoneId.systemDefault())
+                    .atZone(ZoneOffset.UTC)
                     .toLocalDate()
                 updateDateDisplay()
                 updatePrayerTimes()
@@ -260,7 +276,6 @@ class MainActivity : AppCompatActivity() {
     private fun updatePrayerTimes() {
         val city = selectedCity ?: return
         val prayerTimes = databaseHelper.getPrayerTimes(city.id, selectedDate)
-        Log.d("Asr",prayerTimes?.asr.toString())
         updatePrayerTimeView(R.id.fajrLayout, R.string.fajr, prayerTimes?.fajr)
         updatePrayerTimeView(R.id.sunriseLayout, R.string.sunrise, prayerTimes?.sunrise)
         updatePrayerTimeView(R.id.dhuhrLayout, R.string.dhuhr, prayerTimes?.dhuhr)
@@ -275,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         val timeView = layout.findViewById<TextView>(R.id.prayerTimeTextView)
 
         nameView.text = getString(nameResId)
-        timeView.text = time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "-"
+        timeView.text = time?.format(prayerTimeFormatter(this)) ?: "-"
     }
 
     private fun setupThemeAndLanguage() {

@@ -23,4 +23,6 @@
     <string name="language_arabic">العربية</string>
     <string name="choose_language">Choose Language</string>
     <string name="no_favorite_cities">No favorite cities</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="remove_from_favorites">Remove from favorites</string>
 </resources>

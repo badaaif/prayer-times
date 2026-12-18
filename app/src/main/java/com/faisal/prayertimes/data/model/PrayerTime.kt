@@ -4,7 +4,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 data class PrayerTime(
-    val id: Int,
     val cityId: Int,
     val date: LocalDate,
     val fajr: LocalTime,

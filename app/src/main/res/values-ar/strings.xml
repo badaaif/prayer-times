@@ -22,4 +22,7 @@
     <string name="language_english">English</string>
     <string name="language_arabic">العربية</string>
     <string name="choose_language">اختر اللغة</string>
+    <string name="no_favorite_cities">لا توجد مدن مفضلة</string>
+    <string name="add_to_favorites">إضافة إلى المفضلة</string>
+    <string name="remove_from_favorites">إزالة من المفضلة</string>
 </resources> 
