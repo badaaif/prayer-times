@@ -134,4 +134,5 @@ Debug APK output:
 
 ## License
 
-No license file is currently defined in this repository.
+Code is released under the [MIT License](LICENSE). The bundled prayer time data comes from
+mara.gov.om and is not covered by it.
