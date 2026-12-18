@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="112" alt="Prayer Times icon"></p>
+
 <h1 align="center">Prayer Times · مواقيت الصلاة</h1>
 
 <p align="center">
@@ -23,6 +25,7 @@
 ## Features
 
 - **86 cities across Oman**, 2025 to 2031, from the Ministry of Endowments and Religious Affairs
+- **Simple and private**: no permissions, no internet access, no ads or tracking
 - **Works offline**: all times ship inside the app
 - **Favorites**: star a city, switch between favorites with one tap
 - **Home screen widget**: today's times, flip through your favorite cities
