@@ -1,16 +1,21 @@
 package com.faisal.prayertimes
 
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.datepicker.CalendarConstraints
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.faisal.prayertimes.data.db.DatabaseHelper
 import com.faisal.prayertimes.data.model.City
@@ -23,17 +28,26 @@ import java.time.format.FormatStyle
 import android.content.Context
 import android.view.View
 import android.widget.ImageButton
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : AppCompatActivity() {
     private lateinit var databaseHelper: DatabaseHelper
     private lateinit var cities: List<City>
     private var selectedCity: City? = null
-    private var selectedDate: LocalDate = LocalDate.now()
+    private var today: LocalDate = LocalDate.now()
+    private var selectedDate: LocalDate = today
     private lateinit var favoritesChipGroup: ChipGroup
-    private lateinit var cityAutoComplete: AutoCompleteTextView
+    private lateinit var cityAutoComplete: CityAutoCompleteTextView
+    private lateinit var cityAdapter: ArrayAdapter<String>
+
+    private val dateChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = refreshToday()
+    }
 
     companion object {
         private const val PREFS_NAME = "PrayerTimesPrefs"
@@ -41,6 +55,8 @@ class MainActivity : AppCompatActivity() {
         private const val NIGHT_MODE = "night_mode"
         private const val SELECTED_LANGUAGE = "selected_language"
         private const val STATE_SELECTED_DATE = "selected_date"
+        private const val STATE_TODAY = "today"
+        private const val DATE_PICKER_TAG = "date_picker"
         private const val DEFAULT_CITY_MARA_ID = 0 // Muscat
     }
 
@@ -69,19 +85,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         savedInstanceState?.getString(STATE_SELECTED_DATE)?.let { selectedDate = LocalDate.parse(it) }
+        savedInstanceState?.getString(STATE_TODAY)?.let { today = LocalDate.parse(it) }
 
         databaseHelper = DatabaseHelper.getInstance(this)
         cities = databaseHelper.getCities().sortedBy { it.label() }
         favoritesChipGroup = findViewById(R.id.favoritesChipGroup)
         cityAutoComplete = findViewById(R.id.cityAutoComplete)
-
-        // Setup touch listener to clear focus when clicking outside
-        findViewById<androidx.core.widget.NestedScrollView>(R.id.rootScrollView).setOnTouchListener { _, _ ->
-            if (currentFocus != null) {
-                currentFocus?.clearFocus()
-            }
-            false
-        }
 
         // Load last selected city, defaulting to Muscat on first launch
         val lastCityId = prefs.getInt(LAST_CITY_ID, -1)
@@ -99,15 +108,62 @@ class MainActivity : AppCompatActivity() {
 
         // Apply animations
         ViewCompat.setTransitionName(findViewById(R.id.dateTextView), "date_text")
+
+        // Picks up language changes, which recreate the activity
+        PrayerTimesWidget.updateAll(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, dateChangeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        refreshToday()
+    }
+
+    override fun onStop() {
+        unregisterReceiver(dateChangeReceiver)
+        super.onStop()
+    }
+
+    /** Moves to the new day if the user was looking at "today" when the date changed. */
+    private fun refreshToday() {
+        val now = LocalDate.now()
+        if (now == today) return
+        val newDate = rollSelectedDate(selectedDate, today, now)
+        today = now
+        if (newDate != selectedDate) showDate(newDate)
+    }
+
+    private fun showDate(date: LocalDate) {
+        selectedDate = date
+        updateDateDisplay()
+        updatePrayerTimes()
+    }
+
+    /** Touching anything outside the city field ends the search. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN && cityAutoComplete.isFocused) {
+            val bounds = Rect()
+            findViewById<View>(R.id.cityInputLayout).getGlobalVisibleRect(bounds)
+            if (!bounds.contains(event.x.toInt(), event.y.toInt())) {
+                WindowCompat.getInsetsController(window, cityAutoComplete).hide(WindowInsetsCompat.Type.ime())
+                cityAutoComplete.clearFocus()
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     private fun setupCitySelector() {
-        val adapter = ArrayAdapter(
+        cityAdapter = ArrayAdapter(
             this,
             android.R.layout.simple_dropdown_item_1line,
             cities.map { it.label() }
         )
-        cityAutoComplete.setAdapter(adapter)
+        cityAutoComplete.setAdapter(cityAdapter)
         cityAutoComplete.threshold = 1
 
         selectedCity?.let { city ->
@@ -115,14 +171,33 @@ class MainActivity : AppCompatActivity() {
         }
 
         cityAutoComplete.setOnItemClickListener { _, _, position, _ ->
-            val selectedCityName = adapter.getItem(position) as String
+            val selectedCityName = cityAdapter.getItem(position)
             cities.find { it.label() == selectedCityName }?.let { selectCity(it) }
         }
+
+        // Chained: TextInputLayout installs its own listener for the dropdown icon
+        val textInputListener = cityAutoComplete.onFocusChangeListener
+        cityAutoComplete.setOnFocusChangeListener { view, hasFocus ->
+            textInputListener?.onFocusChange(view, hasFocus)
+            if (!hasFocus) resetCityField()
+        }
+
+        // On the decor view because the system may consume insets before they reach the content
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            cityAutoComplete.post { cityAutoComplete.clearFocusIfClosed() }
+            ViewCompat.onApplyWindowInsets(view, insets)
+        }
+    }
+
+    /** Shows the selected city's name and lists every city in the dropdown again. */
+    private fun resetCityField() {
+        selectedCity?.let { cityAutoComplete.setText(it.label(), false) }
+        cityAdapter.filter.filter(null)
     }
 
     private fun selectCity(city: City) {
         selectedCity = city
-        cityAutoComplete.setText(city.label(), false)
+        resetCityField()
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(LAST_CITY_ID, city.id)
@@ -152,6 +227,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SELECTED_DATE, selectedDate.toString())
+        outState.putString(STATE_TODAY, today.toString())
     }
 
     private fun setupFavorites() {
@@ -235,35 +311,42 @@ class MainActivity : AppCompatActivity() {
     private fun setupDatePicker() {
         val datePickerButton = findViewById<MaterialButton>(R.id.datePickerButton)
         datePickerButton.setOnClickListener {
+            val constraints = CalendarConstraints.Builder()
+            databaseHelper.getDateRange()?.let {
+                constraints.setStart(it.start.toUtcMillis()).setEnd(it.endInclusive.toUtcMillis())
+            }
             val datePicker = MaterialDatePicker.Builder.datePicker()
                 .setTitleText(getString(R.string.select_date))
-                .setSelection(selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+                .setSelection(selectedDate.toUtcMillis())
+                .setCalendarConstraints(constraints.build())
                 .build()
 
-            datePicker.addOnPositiveButtonClickListener { selection ->
-                // MaterialDatePicker reports the selected day as UTC midnight
-                selectedDate = Instant.ofEpochMilli(selection)
-                    .atZone(ZoneOffset.UTC)
-                    .toLocalDate()
-                updateDateDisplay()
-                updatePrayerTimes()
-            }
+            listenForDate(datePicker)
+            datePicker.show(supportFragmentManager, DATE_PICKER_TAG)
+        }
 
-            datePicker.show(supportFragmentManager, "date_picker")
+        // A picker that was open when the activity was recreated has lost its listener
+        @Suppress("UNCHECKED_CAST")
+        (supportFragmentManager.findFragmentByTag(DATE_PICKER_TAG) as? MaterialDatePicker<Long>)
+            ?.let(::listenForDate)
+    }
+
+    private fun listenForDate(datePicker: MaterialDatePicker<Long>) {
+        datePicker.addOnPositiveButtonClickListener { selection ->
+            // MaterialDatePicker reports the selected day as UTC midnight
+            showDate(Instant.ofEpochMilli(selection).atZone(ZoneOffset.UTC).toLocalDate())
         }
     }
 
+    private fun LocalDate.toUtcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
     private fun setupDateNavigation() {
         findViewById<ImageButton>(R.id.prevDateButton).setOnClickListener {
-            selectedDate = selectedDate.minusDays(1)
-            updateDateDisplay()
-            updatePrayerTimes()
+            showDate(selectedDate.minusDays(1))
         }
 
         findViewById<ImageButton>(R.id.nextDateButton).setOnClickListener {
-            selectedDate = selectedDate.plusDays(1)
-            updateDateDisplay()
-            updatePrayerTimes()
+            showDate(selectedDate.plusDays(1))
         }
     }
 
@@ -276,6 +359,8 @@ class MainActivity : AppCompatActivity() {
     private fun updatePrayerTimes() {
         val city = selectedCity ?: return
         val prayerTimes = databaseHelper.getPrayerTimes(city.id, selectedDate)
+        findViewById<View>(R.id.noPrayerTimesTextView).visibility =
+            if (prayerTimes == null) View.VISIBLE else View.GONE
         updatePrayerTimeView(R.id.fajrLayout, R.string.fajr, prayerTimes?.fajr)
         updatePrayerTimeView(R.id.sunriseLayout, R.string.sunrise, prayerTimes?.sunrise)
         updatePrayerTimeView(R.id.dhuhrLayout, R.string.dhuhr, prayerTimes?.dhuhr)

@@ -72,7 +72,7 @@
                             android:layout_height="wrap_content"
                             android:hint="@string/select_city">
 
-                            <AutoCompleteTextView
+                            <com.faisal.prayertimes.CityAutoCompleteTextView
                                 android:id="@+id/cityAutoComplete"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -158,6 +158,16 @@
                         android:gravity="center"
                         android:textAppearance="?attr/textAppearanceHeadline6"
                         android:layout_marginBottom="16dp" />
+
+                    <TextView
+                        android:id="@+id/noPrayerTimesTextView"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="@string/no_prayer_times"
+                        android:textAppearance="?attr/textAppearanceBody2"
+                        android:layout_marginBottom="16dp"
+                        android:visibility="gone" />
 
                     <include layout="@layout/prayer_time_item"
                         android:id="@+id/fajrLayout"

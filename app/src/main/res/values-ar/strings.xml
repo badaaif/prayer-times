@@ -13,6 +13,8 @@
     <string name="no_prayer_times">لا توجد مواقيت صلاة للتاريخ المحدد</string>
     <string name="previous_date">اليوم السابق</string>
     <string name="next_date">اليوم التالي</string>
+    <string name="previous_city">المدينة السابقة</string>
+    <string name="next_city">المدينة التالية</string>
     <string name="choose_theme">اختر المظهر</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>

@@ -8,10 +8,13 @@ Source: Oman's Ministry of Endowments and Religious Affairs monthly calendar
 (POST form, CityID 0-85). The site lists asr/maghrib/isha in 12-hour format;
 they are converted to minutes since midnight (24-hour) before insert.
 Existing rows for the same city and date are replaced.
+The site omits Feb 29 in leap years; Feb 28 times are used for it. Any other missing day
+is an error.
 
 After running, bump DATABASE_VERSION in DatabaseHelper.kt so installed apps
 pick up the new database.
 """
+import calendar
 import re
 import sqlite3
 import sys
@@ -42,11 +45,24 @@ def fetch(year, city, month):
                 rows.append((city, f"{year}-{month:02d}-{int(d):02d}", *times.split()))
             if not rows:
                 raise ValueError("no rows")
-            return rows
+            return complete_month(rows, year, month)
         except Exception as e:  # network errors and bad pages are retried
             err = e
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"city {city} month {month}: {err}")
+
+
+def complete_month(rows, year, month):
+    by_date = {r[1]: r for r in rows}
+    last = calendar.monthrange(year, month)[1]
+    expected = {f"{year}-{month:02d}-{d:02d}" for d in range(1, last + 1)}
+    leap_day, day_before = f"{year}-02-29", f"{year}-02-28"
+    if leap_day in expected and leap_day not in by_date and day_before in by_date:
+        city, _, *times = by_date[day_before]
+        by_date[leap_day] = (city, leap_day, *times)
+    if by_date.keys() != expected:
+        raise ValueError(f"wrong days: {sorted(by_date.keys() ^ expected)}")
+    return [by_date[d] for d in sorted(by_date)]
 
 
 def to_minutes(row):

@@ -1,16 +1,23 @@
 package com.faisal.prayertimes
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
 import android.util.Log
 import android.widget.RemoteViews
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.LocaleManagerCompat
 import com.faisal.prayertimes.data.db.DatabaseHelper
 import com.faisal.prayertimes.data.model.City
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -20,17 +27,19 @@ class PrayerTimesWidget : AppWidgetProvider() {
         private const val TAG = "PrayerTimesWidget"
         private const val ACTION_NEXT_CITY = "com.faisal.prayertimes.NEXT_CITY"
         private const val ACTION_PREV_CITY = "com.faisal.prayertimes.PREV_CITY"
+        private const val ACTION_NEW_DAY = "com.faisal.prayertimes.NEW_DAY"
+        private const val NEW_DAY_WINDOW_MS = 10 * 60 * 1000L // shortest window Android 12+ allows
         private const val PREFS_NAME = "PrayerTimesWidgetPrefs"
         private const val CURRENT_CITY_INDEX = "current_city_index"
         private const val CURRENT_CITY_ID = "current_city_id"
 
-        /** Re-renders every placed widget, e.g. after the favorites change. */
         /** Favorites in the same order as the app's chips: by name in the current language. */
         private fun sortedFavorites(context: Context, databaseHelper: DatabaseHelper): List<City> {
             val locale = context.resources.configuration.locales[0]
             return databaseHelper.getFavoriteCities().sortedBy { it.displayName(locale) }
         }
 
+        /** Re-renders every placed widget, e.g. after the favorites or language change. */
         fun updateAll(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, PrayerTimesWidget::class.java))
@@ -39,6 +48,37 @@ class PrayerTimesWidget : AppWidgetProvider() {
                 Intent(context, PrayerTimesWidget::class.java)
                     .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            )
+        }
+
+        /**
+         * Before Android 13 the in-app language only applies to activities, so apply it here.
+         * The delegate knows it while the app is running; otherwise it is read from storage.
+         */
+        private fun localizedContext(context: Context): Context {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+            val locales = AppCompatDelegate.getApplicationLocales().takeUnless { it.isEmpty }
+                ?: LocaleManagerCompat.getApplicationLocales(context)
+            if (locales.isEmpty) return context
+            val config = Configuration(context.resources.configuration)
+            config.setLocales(LocaleList.forLanguageTags(locales.toLanguageTags()))
+            return context.createConfigurationContext(config)
+        }
+
+        private fun newDayIntent(context: Context) = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, PrayerTimesWidget::class.java).setAction(ACTION_NEW_DAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        /** Refreshes the widget just after midnight, or when the device next wakes up. */
+        private fun scheduleNewDayUpdate(context: Context) {
+            context.getSystemService(AlarmManager::class.java).setWindow(
+                AlarmManager.RTC,
+                nextDayStart(ZonedDateTime.now()).toInstant().toEpochMilli(),
+                NEW_DAY_WINDOW_MS,
+                newDayIntent(context)
             )
         }
 
@@ -65,14 +105,22 @@ class PrayerTimesWidget : AppWidgetProvider() {
         }
     }
 
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        context.getSystemService(AlarmManager::class.java).cancel(newDayIntent(context))
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        if (appWidgetIds.isEmpty()) return
         try {
+            scheduleNewDayUpdate(context)
+            val localizedContext = localizedContext(context)
             for (appWidgetId in appWidgetIds) {
-                updateAppWidget(context, appWidgetManager, appWidgetId)
+                updateAppWidget(localizedContext, appWidgetManager, appWidgetId)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error in onUpdate", e)
@@ -94,7 +142,11 @@ class PrayerTimesWidget : AppWidgetProvider() {
                 ACTION_PREV_CITY -> {
                     handleCityChange(context, false)
                 }
-                AppWidgetManager.ACTION_APPWIDGET_UPDATE -> {
+                AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+                ACTION_NEW_DAY,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_LOCALE_CHANGED -> {
                     val appWidgetManager = AppWidgetManager.getInstance(context)
                     val thisWidget = ComponentName(context, PrayerTimesWidget::class.java)
                     val appWidgetIds = appWidgetManager.getAppWidgetIds(thisWidget)
@@ -110,7 +162,7 @@ class PrayerTimesWidget : AppWidgetProvider() {
         try {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val databaseHelper = DatabaseHelper.getInstance(context)
-            val favoriteCities = sortedFavorites(context, databaseHelper)
+            val favoriteCities = sortedFavorites(localizedContext(context), databaseHelper)
             
             if (favoriteCities.isEmpty()) return
             
@@ -171,6 +223,18 @@ class PrayerTimesWidget : AppWidgetProvider() {
     ) {
         try {
             val views = RemoteViews(context.packageName, R.layout.prayer_times_widget)
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                PendingIntent.getActivity(
+                    context,
+                    0,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            // The layout's own labels would follow the launcher's language
+            views.setContentDescription(R.id.widget_prev_city, context.getString(R.string.previous_city))
+            views.setContentDescription(R.id.widget_next_city, context.getString(R.string.next_city))
             val databaseHelper = DatabaseHelper.getInstance(context)
             val favoriteCities = sortedFavorites(context, databaseHelper)
             
@@ -194,6 +258,7 @@ class PrayerTimesWidget : AppWidgetProvider() {
             // Set date
             val today = LocalDate.now()
             val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(context.resources.configuration.locales[0])
             views.setTextViewText(R.id.widget_date, today.format(dateFormatter))
             
             // Get and set prayer times

@@ -13,6 +13,8 @@
     <string name="no_prayer_times">No prayer times available for selected date</string>
     <string name="previous_date">Previous Date</string>
     <string name="next_date">Next Date</string>
+    <string name="previous_city">Previous City</string>
+    <string name="next_city">Next City</string>
     <string name="choose_theme">Choose Theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>

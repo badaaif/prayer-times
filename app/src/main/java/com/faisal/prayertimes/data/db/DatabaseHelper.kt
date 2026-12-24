@@ -16,13 +16,13 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 class DatabaseHelper private constructor(private val context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     companion object {
         private const val DATABASE_NAME = "prayer_times_1.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
         private const val TAG = "DatabaseHelper"
         private const val PREFS_NAME = "PrayerTimesFavorites"
         private const val FAVORITE_PREFIX = "favorite_city_"
@@ -34,7 +34,7 @@ class DatabaseHelper private constructor(private val context: Context) :
         
         fun getInstance(context: Context): DatabaseHelper {
             return instance ?: synchronized(this) {
-                instance ?: DatabaseHelper(context).also { instance = it }
+                instance ?: DatabaseHelper(context.applicationContext).also { instance = it }
             }
         }
     }
@@ -143,6 +143,15 @@ class DatabaseHelper private constructor(private val context: Context) :
             }
         }
         return null
+    }
+
+    /** First and last dates with bundled prayer times, or null if there are none. */
+    fun getDateRange(): ClosedRange<LocalDate>? {
+        val query = "SELECT MIN(date), MAX(date) FROM prayer_times WHERE city_id = (SELECT MIN(mara_id) FROM cities)"
+        readableDatabase.rawQuery(query, null).use { cursor ->
+            if (!cursor.moveToFirst() || cursor.isNull(0)) return null
+            return LocalDate.parse(cursor.getString(0))..LocalDate.parse(cursor.getString(1))
+        }
     }
 
     private fun Cursor.toCity(): City {

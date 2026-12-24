@@ -54,6 +54,7 @@ database in `app/src/main/assets/prayer_times_1.db`.
   - `city_id` is the ministry city id and joins to `cities.mara_id`
   - `date` is `YYYY-MM-DD` text
   - times are minutes since midnight, 24-hour (e.g. `15:09` = `909`)
+  - the ministry omits Feb 29 in leap years, so 2028-02-29 uses the Feb 28 times
 
 The database is copied to the app's storage on first run, and again whenever
 `DATABASE_VERSION` in `DatabaseHelper.kt` changes. Favorites live in `SharedPreferences`, so
@@ -108,6 +109,8 @@ Kotlin · Android Views · Material Components · SQLite · `AppWidgetProvider` 
 app/src/main/java/com/faisal/prayertimes/
   MainActivity.kt          main screen
   PrayerTimesWidget.kt     home screen widget
+  CityAutoCompleteTextView.kt  city search field
+  Dates.kt                 day rollover helpers
   TimeFormat.kt            12/24-hour formatting
   data/db/DatabaseHelper.kt
   data/model/City.kt, PrayerTime.kt

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -20,7 +21,7 @@
             android:padding="6dp"
             android:src="@drawable/widget_chevron_left"
             android:background="@drawable/widget_button_background"
-            android:contentDescription="@string/previous_date" />
+            android:contentDescription="@string/previous_city" />
 
         <TextView
             android:id="@+id/widget_city_name"
@@ -40,7 +41,7 @@
             android:padding="6dp"
             android:src="@drawable/widget_chevron_right"
             android:background="@drawable/widget_button_background"
-            android:contentDescription="@string/next_date" />
+            android:contentDescription="@string/next_city" />
     </LinearLayout>
 
     <TextView
